@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from cloud_strategy_platform.contracts import FeatureValue, FeatureVector, require_utc
-from cloud_strategy_platform.market_data import SipBar, SipEvent, SipQuote
+from cloud_strategy_platform.market_data import SipBar, SipEvent, SipQuote, SipTrade
 
 
 def _connect(path: Path) -> sqlite3.Connection:
@@ -103,7 +103,16 @@ class RawSipEventStore:
             ).fetchall()
         events: list[tuple[int, SipEvent]] = []
         for row in rows:
-            model = SipBar if str(row["event_type"]) == "bar" else SipQuote
+            event_type = str(row["event_type"])
+            model: type[SipBar] | type[SipQuote] | type[SipTrade]
+            if event_type == "bar":
+                model = SipBar
+            elif event_type == "quote":
+                model = SipQuote
+            elif event_type == "trade":
+                model = SipTrade
+            else:
+                raise ValueError("stored SIP event type is invalid")
             events.append((int(row["sequence"]), model.model_validate_json(str(row["event_json"]))))
         return tuple(events)
 
@@ -123,9 +132,11 @@ class RawSipEventStore:
                 MAX(ts_utc) AS last_event_at_utc,
                 MAX(CASE WHEN event_type='bar' THEN ts_utc END) AS last_bar_at_utc,
                 MAX(CASE WHEN event_type='quote' THEN ts_utc END) AS last_quote_at_utc,
+                MAX(CASE WHEN event_type='trade' THEN ts_utc END) AS last_trade_at_utc,
                 COUNT(*) AS event_count,
                 SUM(CASE WHEN event_type='bar' THEN 1 ELSE 0 END) AS bar_count,
                 SUM(CASE WHEN event_type='quote' THEN 1 ELSE 0 END) AS quote_count,
+                SUM(CASE WHEN event_type='trade' THEN 1 ELSE 0 END) AS trade_count,
                 MAX(sequence) AS last_sequence
             FROM raw_sip_event_log
             WHERE symbol IN ({placeholders})
@@ -147,9 +158,15 @@ class RawSipEventStore:
                     if row["last_quote_at_utc"] is None
                     else str(row["last_quote_at_utc"])
                 ),
+                "last_trade_at_utc": (
+                    None
+                    if row["last_trade_at_utc"] is None
+                    else str(row["last_trade_at_utc"])
+                ),
                 "event_count": int(row["event_count"]),
                 "bar_count": int(row["bar_count"]),
                 "quote_count": int(row["quote_count"]),
+                "trade_count": int(row["trade_count"]),
                 "last_sequence": int(row["last_sequence"]),
             }
             for row in rows
@@ -257,7 +274,7 @@ class PointInTimeFeatureLibrary:
             previous_close = None if previous is None else previous.values.get("close")
             if isinstance(previous_close, (int, float)) and previous_close > 0:
                 values["minute_return"] = event.close / previous_close - 1.0
-        else:
+        elif isinstance(event, SipQuote):
             midpoint = (event.bid_price + event.ask_price) / 2
             values = {
                 "nbbo_midpoint": midpoint,
@@ -266,6 +283,11 @@ class PointInTimeFeatureLibrary:
                     if midpoint > 0
                     else None
                 ),
+            }
+        else:
+            values = {
+                "last_trade_price": event.price,
+                "last_trade_size": event.size,
             }
         for name, value in values.items():
             self.store.put(

@@ -255,6 +255,7 @@
 | GET | `/v2/market-data/events` | `market-data:read` | 共享事件游标读取 |
 | GET | `/v2/market-data/bars` | `market-data:read` | 标准化 SIP bars |
 | GET | `/v2/market-data/quotes` | `market-data:read` | 标准化 SIP quotes |
+| GET | `/v2/market-data/trades` | `market-data:read` | 标准化 SIP trade prints |
 | GET | `/v2/market-data/news` | `market-data:read` | 新闻元数据，不含全文代理 |
 
 批量特征请求：

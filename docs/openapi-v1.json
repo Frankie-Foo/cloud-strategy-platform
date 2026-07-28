@@ -241,7 +241,7 @@
       "get": {
         "tags": ["Normalized market data"],
         "operationId": "pollNormalizedSipEvents",
-        "summary": "Poll normalized SIP bars and quotes by monotonic sequence",
+        "summary": "Poll normalized SIP bars, quotes, and trades by monotonic sequence",
         "description": "Designed for the AI ingestion process. after is exclusive. next_sequence equals the last returned sequence, or the supplied after value when no event is available.",
         "security": [{"bearerAuth": []}],
         "x-required-scope": "market-data:read",
@@ -349,6 +349,33 @@
             "description": "All provider pages flattened to normalized rows.",
             "headers": {"Cache-Control": {"$ref": "#/components/headers/CacheControl"}},
             "content": {"application/json": {"schema": {"$ref": "#/components/schemas/QuotesResponse"}}}
+          },
+          "400": {"$ref": "#/components/responses/InvalidRequest"},
+          "401": {"$ref": "#/components/responses/Unauthorized"},
+          "404": {"$ref": "#/components/responses/NotFound"},
+          "405": {"$ref": "#/components/responses/MethodNotAllowed"},
+          "502": {"$ref": "#/components/responses/UpstreamFailed"},
+          "503": {"$ref": "#/components/responses/Unavailable"}
+        }
+      }
+    },
+    "/v1/market-data/trades": {
+      "get": {
+        "tags": ["Normalized market data"],
+        "operationId": "listHistoricalSipTrades",
+        "summary": "Read historical SIP trade prints",
+        "security": [{"bearerAuth": []}],
+        "x-required-scope": "market-data:read",
+        "parameters": [
+          {"$ref": "#/components/parameters/SymbolsQuery"},
+          {"$ref": "#/components/parameters/StartUtc"},
+          {"$ref": "#/components/parameters/EndUtc"}
+        ],
+        "responses": {
+          "200": {
+            "description": "All provider pages flattened to normalized rows.",
+            "headers": {"Cache-Control": {"$ref": "#/components/headers/CacheControl"}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/TradesResponse"}}}
           },
           "400": {"$ref": "#/components/responses/InvalidRequest"},
           "401": {"$ref": "#/components/responses/Unauthorized"},
@@ -863,13 +890,31 @@
           "provenance": {"type": "string", "minLength": 1}
         }
       },
+      "SipTrade": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["event_type", "symbol", "ts_utc", "trade_id", "exchange", "price", "size", "conditions", "tape", "feed", "provenance"],
+        "properties": {
+          "event_type": {"type": "string", "const": "trade"},
+          "symbol": {"$ref": "#/components/schemas/Symbol"},
+          "ts_utc": {"$ref": "#/components/schemas/UtcTimestamp"},
+          "trade_id": {"type": "integer", "minimum": 0},
+          "exchange": {"type": "string", "minLength": 1, "maxLength": 4},
+          "price": {"type": "number", "exclusiveMinimum": 0},
+          "size": {"type": "integer", "minimum": 1},
+          "conditions": {"type": "array", "items": {"type": "string"}},
+          "tape": {"type": "string", "minLength": 1, "maxLength": 1},
+          "feed": {"type": "string", "const": "sip"},
+          "provenance": {"type": "string", "minLength": 1}
+        }
+      },
       "SequencedMarketEvent": {
         "type": "object",
         "additionalProperties": false,
         "required": ["sequence", "event"],
         "properties": {
           "sequence": {"type": "integer", "minimum": 1},
-          "event": {"oneOf": [{"$ref": "#/components/schemas/SipBar"}, {"$ref": "#/components/schemas/SipQuote"}], "discriminator": {"propertyName": "event_type"}}
+          "event": {"oneOf": [{"$ref": "#/components/schemas/SipBar"}, {"$ref": "#/components/schemas/SipQuote"}, {"$ref": "#/components/schemas/SipTrade"}], "discriminator": {"propertyName": "event_type"}}
         }
       },
       "MarketDataSubscriptionRequest": {
@@ -934,7 +979,7 @@
       "MarketSymbolStatus": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["symbol", "subscribed", "status", "first_event_at_utc", "last_event_at_utc", "last_bar_at_utc", "last_quote_at_utc", "last_event_age_seconds", "event_count", "bar_count", "quote_count", "last_sequence", "reason_codes"],
+        "required": ["symbol", "subscribed", "status", "first_event_at_utc", "last_event_at_utc", "last_bar_at_utc", "last_quote_at_utc", "last_trade_at_utc", "last_event_age_seconds", "event_count", "bar_count", "quote_count", "trade_count", "last_sequence", "reason_codes"],
         "properties": {
           "symbol": {"$ref": "#/components/schemas/Symbol"},
           "subscribed": {"type": "boolean"},
@@ -943,10 +988,12 @@
           "last_event_at_utc": {"type": ["string", "null"], "format": "date-time"},
           "last_bar_at_utc": {"type": ["string", "null"], "format": "date-time"},
           "last_quote_at_utc": {"type": ["string", "null"], "format": "date-time"},
+          "last_trade_at_utc": {"type": ["string", "null"], "format": "date-time"},
           "last_event_age_seconds": {"type": ["number", "null"], "minimum": 0},
           "event_count": {"type": "integer", "minimum": 0},
           "bar_count": {"type": "integer", "minimum": 0},
           "quote_count": {"type": "integer", "minimum": 0},
+          "trade_count": {"type": "integer", "minimum": 0},
           "last_sequence": {"type": ["integer", "null"], "minimum": 1},
           "reason_codes": {"type": "array", "items": {"type": "string"}}
         }
@@ -1048,7 +1095,7 @@
           "status": {"type": "string", "enum": ["observed", "empty", "gaps_detected", "invalid_timestamps"]},
           "source": {"type": "string", "const": "cloud.alpaca.market_data"},
           "feed": {"type": "string", "const": "sip"},
-          "kind": {"type": "string", "enum": ["bars", "quotes"]},
+          "kind": {"type": "string", "enum": ["bars", "quotes", "trades"]},
           "requested_start_utc": {"$ref": "#/components/schemas/UtcTimestamp"},
           "requested_end_utc": {"$ref": "#/components/schemas/UtcTimestamp"},
           "calendar_basis": {"type": "string", "const": "observed regular-session continuity"},
@@ -1093,6 +1140,33 @@
         "properties": {
           "api_version": {"$ref": "#/components/schemas/ApiVersion"},
           "quotes": {"type": "array", "items": {"$ref": "#/components/schemas/HistoricalQuote"}},
+          "coverage": {"$ref": "#/components/schemas/HistoricalCoverage"}
+        }
+      },
+      "HistoricalTrade": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["symbol", "ts_utc", "trade_id", "exchange", "price", "size", "conditions", "tape", "source", "feed"],
+        "properties": {
+          "symbol": {"$ref": "#/components/schemas/Symbol"},
+          "ts_utc": {"type": ["string", "null"], "format": "date-time"},
+          "trade_id": {"type": ["integer", "null"], "minimum": 0},
+          "exchange": {"type": ["string", "null"]},
+          "price": {"type": ["number", "null"]},
+          "size": {"type": ["integer", "null"], "minimum": 1},
+          "conditions": {"type": "array", "items": {}},
+          "tape": {"type": ["string", "null"]},
+          "source": {"type": "string", "const": "cloud.alpaca.market_data"},
+          "feed": {"type": "string", "const": "sip"}
+        }
+      },
+      "TradesResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["api_version", "trades", "coverage"],
+        "properties": {
+          "api_version": {"$ref": "#/components/schemas/ApiVersion"},
+          "trades": {"type": "array", "items": {"$ref": "#/components/schemas/HistoricalTrade"}},
           "coverage": {"$ref": "#/components/schemas/HistoricalCoverage"}
         }
       },

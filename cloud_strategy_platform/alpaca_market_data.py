@@ -147,6 +147,28 @@ class AlpacaHistoricalMarketData:
             for row in raw
         )
 
+    def trades(
+        self, *, symbols: tuple[str, ...], start_utc: datetime, end_utc: datetime
+    ) -> tuple[dict[str, object], ...]:
+        raw = self._pages(
+            "trades", symbols=symbols, start_utc=start_utc, end_utc=end_utc
+        )
+        return tuple(
+            {
+                "symbol": row["symbol"],
+                "ts_utc": row.get("t"),
+                "trade_id": row.get("i"),
+                "exchange": row.get("x"),
+                "price": row.get("p"),
+                "size": row.get("s"),
+                "conditions": row.get("c") if isinstance(row.get("c"), list) else [],
+                "tape": row.get("z"),
+                "source": "cloud.alpaca.market_data",
+                "feed": "sip",
+            }
+            for row in raw
+        )
+
     def news(
         self, *, start_utc: datetime, end_utc: datetime
     ) -> tuple[dict[str, object], ...]:

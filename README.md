@@ -37,7 +37,7 @@ Market-data operations deliberately separate process liveness from usable data:
 - `/ready` proves that the raw ledger and the single SIP owner are currently ready;
 - `/v1/market-data/status` reports active subscriptions, owner heartbeat/reconnect
   state, first/last observations, event age, and a fail-closed fallback recommendation;
-- historical bars and quotes include a per-symbol `coverage` object; regular-session
+- historical bars, quotes, and trades include a per-symbol `coverage` object; regular-session
   bar gaps and empty upstream responses are never represented as a healthy empty list.
 
 ## Verification
@@ -88,9 +88,9 @@ The SIP owner reads `ALPACA_API_KEY_ID` and `ALPACA_API_SECRET_KEY` only in its 
 
 No other service identity should receive those two variables.
 
-The realtime ledger keeps every minute bar and samples at most one quote per symbol per
-UTC second. This preserves NBBO freshness for the strategies without allowing a high-rate
-symbol to starve minute bars or the remaining subscriptions.
+The realtime ledger keeps every minute bar, every trade print, and samples at most one
+quote per symbol per UTC second. This preserves order-flow evidence and NBBO freshness
+without allowing a high-rate symbol to starve minute bars or remaining subscriptions.
 
 This repository still uses one local SQLite ledger and one active API/SIP-owner pair.
 The readiness contract and restart loops make failure visible and recoverable, but they

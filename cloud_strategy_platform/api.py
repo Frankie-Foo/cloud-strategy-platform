@@ -68,6 +68,10 @@ class HistoricalMarketData(Protocol):
         self, *, symbols: tuple[str, ...], start_utc: datetime, end_utc: datetime
     ) -> tuple[dict[str, object], ...]: ...
 
+    def trades(
+        self, *, symbols: tuple[str, ...], start_utc: datetime, end_utc: datetime
+    ) -> tuple[dict[str, object], ...]: ...
+
     def news(
         self, *, start_utc: datetime, end_utc: datetime
     ) -> tuple[dict[str, object], ...]: ...
@@ -234,10 +238,12 @@ class ApiApplication:
                     "last_event_at_utc": observed.get("last_event_at_utc"),
                     "last_bar_at_utc": observed.get("last_bar_at_utc"),
                     "last_quote_at_utc": observed.get("last_quote_at_utc"),
+                    "last_trade_at_utc": observed.get("last_trade_at_utc"),
                     "last_event_age_seconds": age_seconds,
                     "event_count": self._integer(observed.get("event_count")),
                     "bar_count": self._integer(observed.get("bar_count")),
                     "quote_count": self._integer(observed.get("quote_count")),
+                    "trade_count": self._integer(observed.get("trade_count")),
                     "last_sequence": observed.get("last_sequence"),
                     "reason_codes": reasons,
                 }
@@ -446,23 +452,29 @@ class ApiApplication:
                             "next_sequence": events[-1][0] if events else after,
                         },
                     )
-                if parts[2] in {"bars", "quotes"} and method == "GET":
+                if parts[2] in {"bars", "quotes", "trades"} and method == "GET":
                     if self.market_data is None:
                         return ApiResponse(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "unavailable"})
                     start = self._utc(query.get("start", [""])[0])
                     end = self._utc(query.get("end", [""])[0])
-                    rows = (
-                        self.market_data.bars(
+                    if parts[2] == "bars":
+                        rows = self.market_data.bars(
                             symbols=symbols, start_utc=start, end_utc=end
                         )
-                        if parts[2] == "bars"
-                        else self.market_data.quotes(
+                    elif parts[2] == "quotes":
+                        rows = self.market_data.quotes(
                             symbols=symbols, start_utc=start, end_utc=end
                         )
-                    )
-                    coverage_kind: Literal["bars", "quotes"] = (
-                        "bars" if parts[2] == "bars" else "quotes"
-                    )
+                    else:
+                        rows = self.market_data.trades(
+                            symbols=symbols, start_utc=start, end_utc=end
+                        )
+                    if parts[2] == "bars":
+                        coverage_kind: Literal["bars", "quotes", "trades"] = "bars"
+                    elif parts[2] == "quotes":
+                        coverage_kind = "quotes"
+                    else:
+                        coverage_kind = "trades"
                     return ApiResponse(
                         HTTPStatus.OK,
                         {

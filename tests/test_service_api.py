@@ -45,6 +45,11 @@ class FakeHistoricalMarketData:
     ) -> tuple[dict[str, object], ...]:
         return ()
 
+    def trades(
+        self, *, symbols: tuple[str, ...], start_utc: datetime, end_utc: datetime
+    ) -> tuple[dict[str, object], ...]:
+        return ()
+
     def news(
         self, *, start_utc: datetime, end_utc: datetime
     ) -> tuple[dict[str, object], ...]:
