@@ -4,7 +4,7 @@
 
 接口版本：`v1`
 
-状态：描述当前代码中已经实现、可以调用的 17 个 HTTP 接口
+状态：描述当前代码中已经实现、可以调用的 18 个 HTTP 接口
 
 机器可读契约：[OpenAPI 3.1](openapi-v1.json)
 
@@ -18,7 +18,7 @@
 
 - 共享 SIP 实时事件的游标读取和可断线续传 SSE 推送；
 - SIP owner、订阅、首末数据时间、时延和缺口的可观测状态；
-- SIP 历史分钟线、报价和新闻的标准化读取；
+- SIP 历史分钟线、报价、逐笔成交和新闻的标准化读取；
 - 统一的时点特征向量读取；
 - 按 `strategy_id` 隔离的派生信号读取；
 - 受双重开关保护的 Alpaca Paper 账户查询和只做多委托。
@@ -126,6 +126,7 @@ token 是随机秘密，只在签发时显示一次；服务端数据库仅保�
 | GET | `/v1/market-data/stream` | `market-data:read` | 可续传 SSE 实时推送 |
 | GET | `/v1/market-data/bars` | `market-data:read` | 读取 SIP 1 分钟复权 K 线 |
 | GET | `/v1/market-data/quotes` | `market-data:read` | 读取 SIP 历史报价 |
+| GET | `/v1/market-data/trades` | `market-data:read` | 读取 SIP 历史逐笔成交 |
 | GET | `/v1/market-data/news` | `market-data:read` | 读取新闻元数据 |
 | GET | `/v1/paper/account` | `paper:read` | 读取 Paper 账户摘要 |
 | GET | `/v1/paper/positions` | `paper:read` | 读取 Paper 持仓 |
@@ -517,7 +518,33 @@ Authorization: Bearer <MARKET_DATA_TOKEN>
 }
 ```
 
-### 9.7 `GET /v1/market-data/news`
+### 9.7 `GET /v1/market-data/trades`
+
+参数与 bars 相同，返回完整分页后的 SIP 逐笔成交和 `coverage`。成交行保留
+纳秒级时间、成交编号、交易所、价格、数量、条件码和 tape，用于订单流研究；
+该只读接口不暴露 Alpaca 凭据，也没有任何 Broker 写能力。
+
+```json
+{
+  "api_version": "v1",
+  "trades": [
+    {
+      "symbol": "AAPL",
+      "ts_utc": "2026-07-22T14:30:00.123456Z",
+      "trade_id": 101,
+      "exchange": "Q",
+      "price": 223.95,
+      "size": 300,
+      "conditions": ["@"],
+      "tape": "C",
+      "source": "cloud.alpaca.market_data",
+      "feed": "sip"
+    }
+  ]
+}
+```
+
+### 9.8 `GET /v1/market-data/news`
 
 | 参数 | 必填 | 规则 |
 |---|---|---|

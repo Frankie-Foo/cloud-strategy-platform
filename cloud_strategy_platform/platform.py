@@ -15,7 +15,7 @@ from cloud_strategy_platform.feature_store import (
     RawSipEventStore,
     SharedFeatureStore,
 )
-from cloud_strategy_platform.market_data import SipEvent
+from cloud_strategy_platform.market_data import SipEvent, SipTrade
 from cloud_strategy_platform.registry import StrategyRegistry
 from cloud_strategy_platform.sandbox import PythonSandboxError, PythonStrategyRunner
 
@@ -59,6 +59,11 @@ class CloudStrategyPlatform:
     def process_sip_event(self, event: SipEvent) -> tuple[DerivedSignal, ...]:
         event_id = self.raw_store.append(event)
         vector = self.feature_library.ingest(event, event_id=event_id)
+        # Trade prints feed the order-flow research path. Evaluating every tick
+        # would duplicate minute-strategy decisions and couple signal volume to
+        # tape activity, so only bar/quote events enter strategy evaluation.
+        if isinstance(event, SipTrade):
+            return ()
         provenance = tuple(feature.provenance for feature in vector.features)
         signals: list[DerivedSignal] = []
         for definition in self.registry.active_strategies():

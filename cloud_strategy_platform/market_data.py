@@ -70,7 +70,28 @@ class SipBar(FrozenModel):
         return value
 
 
-SipEvent = SipQuote | SipBar
+class SipTrade(FrozenModel):
+    event_type: str = "trade"
+    symbol: str
+    ts_utc: datetime
+    trade_id: int = Field(ge=0)
+    exchange: str = Field(min_length=1, max_length=4)
+    price: float = Field(gt=0)
+    size: int = Field(gt=0)
+    conditions: tuple[str, ...] = ()
+    tape: str = Field(min_length=1, max_length=1)
+    feed: str = "sip"
+    provenance: str
+
+    @field_validator("ts_utc")
+    @classmethod
+    def utc_only(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() != timedelta(0):
+            raise ValueError("SIP event timestamps must be UTC")
+        return value
+
+
+SipEvent = SipQuote | SipBar | SipTrade
 
 
 def _decode(frame: str | bytes) -> list[object]:
@@ -86,7 +107,7 @@ def _decode(frame: str | bytes) -> list[object]:
 def parse_market_data_frame(frame: str | bytes) -> tuple[SipEvent, ...]:
     events: list[SipEvent] = []
     for item in _decode(frame):
-        if not isinstance(item, dict) or item.get("T") not in {"q", "b"}:
+        if not isinstance(item, dict) or item.get("T") not in {"q", "b", "t"}:
             continue
         symbol = str(item.get("S", "")).strip().upper()
         if not SYMBOL_PATTERN.fullmatch(symbol):
@@ -109,7 +130,7 @@ def parse_market_data_frame(frame: str | bytes) -> tuple[SipEvent, ...]:
                         provenance=provenance,
                     )
                 )
-            else:
+            elif item["T"] == "b":
                 events.append(
                     SipBar(
                         symbol=symbol,
@@ -121,6 +142,25 @@ def parse_market_data_frame(frame: str | bytes) -> tuple[SipEvent, ...]:
                         volume=item["v"],
                         trade_count=item["n"],
                         vwap=item["vw"],
+                        provenance=provenance,
+                    )
+                )
+            else:
+                raw_conditions = item.get("c", [])
+                events.append(
+                    SipTrade(
+                        symbol=symbol,
+                        ts_utc=ts_utc,
+                        trade_id=item["i"],
+                        exchange=item["x"],
+                        price=item["p"],
+                        size=item["s"],
+                        conditions=(
+                            tuple(str(value) for value in raw_conditions)
+                            if isinstance(raw_conditions, list)
+                            else ()
+                        ),
+                        tape=item["z"],
                         provenance=provenance,
                     )
                 )
@@ -154,7 +194,12 @@ class AlpacaSipStream:
             raise SipProtocolError("SIP authentication failed")
         await socket.send(
             json.dumps(
-                {"action": "subscribe", "bars": self.symbols, "quotes": self.symbols}
+                {
+                    "action": "subscribe",
+                    "bars": self.symbols,
+                    "quotes": self.symbols,
+                    "trades": self.symbols,
+                }
             )
         )
         await socket.recv()

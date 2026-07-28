@@ -150,7 +150,7 @@ def _missing_intervals(
 
 def build_historical_coverage(
     *,
-    kind: Literal["bars", "quotes"],
+    kind: Literal["bars", "quotes", "trades"],
     symbols: tuple[str, ...],
     start_utc: datetime,
     end_utc: datetime,
