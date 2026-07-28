@@ -75,7 +75,16 @@ class FakePaperBroker:
         return None
 
     def list_positions(self) -> tuple[PaperPosition, ...]:
-        return ()
+        return (
+            PaperPosition(
+                symbol="AAPL",
+                qty="10",
+                side="long",
+                market_value="2250",
+                avg_entry_price="220.50",
+                current_price="225.00",
+            ),
+        )
 
     def list_open_orders(self) -> tuple[BrokerOrder, ...]:
         return ()
@@ -159,6 +168,31 @@ def test_market_data_token_reads_events_and_history_but_cannot_trade(tmp_path: P
         method="GET", target="/v1/paper/account", headers=headers
     )
     assert denied.status == 401
+
+
+def test_paper_read_position_includes_broker_average_entry(tmp_path: Path) -> None:
+    application, registry, _ = _application(tmp_path)
+    token = registry.issue_token(
+        principal_id="ai-quant-paper", scope=AccessScope.PAPER_READ
+    )
+
+    response = application.handle(
+        method="GET",
+        target="/v1/paper/positions",
+        headers={"authorization": f"Bearer {token}"},
+    )
+
+    assert response.status == 200
+    assert response.body["positions"] == [
+        {
+            "symbol": "AAPL",
+            "qty": "10",
+            "side": "long",
+            "market_value": "2250",
+            "avg_entry_price": "220.50",
+            "current_price": "225.00",
+        }
+    ]
 
 
 def test_market_data_write_token_leases_symbols_and_read_token_cannot(

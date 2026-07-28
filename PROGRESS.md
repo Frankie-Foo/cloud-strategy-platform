@@ -1,5 +1,15 @@
 # Progress
 
+## C7 broker-authoritative adaptive-client position contract — 2026-07-28
+
+Status: implemented for read-only Paper reconciliation.
+
+- Extended the normalized Paper position contract with optional Broker average-entry
+  and current-price fields. The scoped read endpoint forwards these values without
+  adding any write permission or Alpaca credential exposure.
+- Cloud-repository acceptance: 33 tests passed, Ruff clean, and strict mypy success
+  across 29 source files.
+
 ## C1 repository extraction and API isolation - 2026-07-22
 
 Status: implemented and locally verified; production TLS/reverse-proxy provisioning is
